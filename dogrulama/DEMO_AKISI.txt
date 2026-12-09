@@ -1,0 +1,21 @@
+KAMPÜS KÜTÜPHANESİ — 4 DAKİKALIK SESLİ DEMO AKIŞI
+
+0:00–0:35  Katalogda “Veritabanı” ara, sonra kategori filtresini göster.
+            Bir kitabın ISBN'ini ve bir nüshanın barkodunu karşılaştır.
+            Kitap aynı eser, nüsha o eserin fiziksel örneği.
+0:35–1:15  Üye hesabı oluştur, çıkış yap ve tekrar giriş yap. Sayfayı
+            yenile, Hesabım bağlantısının ve oturumun korunduğunu göster.
+1:15–1:50  Rafta olmayan Veritabanı Tasarımı kitabına rezervasyon yap.
+            Hesabım'da bekleyen rezervasyonu gör. Üye rolüyle /kutuphaneci
+            sayfasını açıp erişim reddini göster. API'de 401/403 ayrımını anlat.
+1:50–3:15  Başka bir tarayıcıda demo_kutuphane ile giriş yap. Gecikenleri
+            süz. Web Programlama kitabının KTU-001 nüshasını yeni üyeye ver.
+            Aynı nüshayı ikinci kez vermeyi dene, 409 mesajını göster.
+            İade al, üye hesabında kaydın “İade edildi” kaldığını göster.
+3:15–4:00  Terminalde pytest çıktısını göster. Kısmi UNIQUE indeksin
+            yalnız aktif ödünçlere baktığını ve neden tek transaction
+            gerektiğini iki cümleyle açıkla.
+
+Kayıt alırken gerçek SECRET_KEY veya kişisel bilgi gösterme.
+Her adımdan önce tek cümlede neyi doğrulayacağını söyle. Sesli kayıtta
+kendi cümlelerini kullan ve rapordaki YZ katkılarını doğru biçimde belirt.
