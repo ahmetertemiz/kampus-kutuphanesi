@@ -22,7 +22,7 @@ button.ikincil { background: #fff; color: var(--lacivert); border-color: #81948d
 button.ikincil:not(:disabled):hover { background: #eaf0ed; }
 input:not([type="checkbox"]), select { width: 100%; min-height: 42px; border: 1px solid #81948d; border-radius: 6px; padding: .55rem .7rem; color: #172b39; background: white; }
 label { display: grid; gap: .3rem; min-width: 0; font-weight: 650; }
-.secim { display: grid; gap: .3rem; }
+.secim { display: grid; gap: .3rem; min-width: 0; }
 .atla { position: absolute; top: -6rem; left: .8rem; z-index: 2; background: white; padding: .5rem; }
 .atla:focus { top: .5rem; }
 .ust { color: #fff; background: var(--lacivert); }
@@ -34,7 +34,7 @@ label { display: grid; gap: .3rem; min-width: 0; font-weight: 650; }
 .ust nav a { color: #fff; text-decoration: none; }
 .ust nav a[aria-current="page"] { text-decoration: underline; text-underline-offset: .33rem; }
 .ust :focus-visible { outline-color: #ffe0a1; }
-.kapsayici { padding: 2rem 0 3rem; }
+.kapsayici { padding: 2rem 0 3rem; overflow-wrap: anywhere; }
 h1, h2, h3 { color: var(--lacivert); line-height: 1.14; margin: 0 0 .65em; }
 h1 { font: 700 clamp(2.1rem, 4vw, 3.5rem)/1.05 Georgia, serif; letter-spacing: -.035em; }
 h2 { font-size: 1.33rem; }
