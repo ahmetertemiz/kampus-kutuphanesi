@@ -1,24 +1,31 @@
-from typing import Annotated
+"""Aynı istekte kullanıcı ve depo, get_db'nin açtığı oturumu paylaşır."""
 
 import jwt
 from fastapi import Depends, HTTPException
 from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.orm import Session
 
-from app.guvenlik import token_kimligi
+from app.depo import KutuphaneDeposu
+from app.guvenlik import token_dogrula
 from app.orm_modeller import KullaniciDB
 from app.veritabani import get_db
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/token")
-Veritabani = Annotated[Session, Depends(get_db)]
 
 
-def mevcut_kullanici(token: Annotated[str, Depends(oauth2_scheme)], db: Veritabani) -> KullaniciDB:
+def get_depo(db: Session = Depends(get_db)) -> KutuphaneDeposu:
+    return KutuphaneDeposu(db)
+
+
+def mevcut_kullanici(
+    token: str = Depends(oauth2_scheme),
+    db: Session = Depends(get_db),
+) -> KullaniciDB:
     hata = HTTPException(
         status_code=401, detail="Kimlik doğrulanamadı", headers={"WWW-Authenticate": "Bearer"}
     )
     try:
-        kullanici_id = token_kimligi(token)
+        kullanici_id, _ = token_dogrula(token)
     except (jwt.InvalidTokenError, ValueError, TypeError):
         raise hata from None
     kullanici = db.get(KullaniciDB, kullanici_id)
@@ -27,17 +34,13 @@ def mevcut_kullanici(token: Annotated[str, Depends(oauth2_scheme)], db: Veritaba
     return kullanici
 
 
-def uye_gerekli(kullanici: Annotated[KullaniciDB, Depends(mevcut_kullanici)]) -> KullaniciDB:
+def uye_gerekli(kullanici: KullaniciDB = Depends(mevcut_kullanici)) -> KullaniciDB:
     if kullanici.rol != "uye":
-        raise HTTPException(403, "Bu işlem için üyelik gerekir")
+        raise HTTPException(status_code=403, detail="Bu işlem için üyelik gerekir")
     return kullanici
 
 
-def kutuphaneci_gerekli(kullanici: Annotated[KullaniciDB, Depends(mevcut_kullanici)]) -> KullaniciDB:
+def kutuphaneci_gerekli(kullanici: KullaniciDB = Depends(mevcut_kullanici)) -> KullaniciDB:
     if kullanici.rol != "kutuphaneci":
-        raise HTTPException(403, "Bu işlem için kütüphaneci yetkisi gerekir")
+        raise HTTPException(status_code=403, detail="Bu işlem için kütüphaneci yetkisi gerekir")
     return kullanici
-
-
-Uye = Annotated[KullaniciDB, Depends(uye_gerekli)]
-Kutuphaneci = Annotated[KullaniciDB, Depends(kutuphaneci_gerekli)]

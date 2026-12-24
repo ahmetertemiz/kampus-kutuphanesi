@@ -1,0 +1,1 @@
+"""Üyelere canlı rezervasyon bildirimi."""

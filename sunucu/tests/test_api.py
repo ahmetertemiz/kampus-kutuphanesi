@@ -1,56 +1,13 @@
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
-from secrets import token_urlsafe
 
 import pytest
-from fastapi.testclient import TestClient
-from sqlalchemy.orm import Session
-
-from app.ayarlar import get_ayarlar
-from app.guvenlik import sifre_ozetle
-from app.main import app
-from app.orm_modeller import KullaniciDB
-from app.veritabani import Base, get_db, veritabani_motoru
+from starlette.websockets import WebSocketDisconnect
 
 KITAP = {
     "baslik": "Web Programlama", "yazar": "Örnek Yazar", "isbn": "9786050000018",
     "yayinYili": 2026, "kategori": "Bilgisayar & Yazılım", "ilkNushaBarkodu": "KTU-001",
 }
-
-
-@pytest.fixture(scope="module")
-def parola_ozeti():
-    return sifre_ozetle("deneme-parolasi")
-
-
-@pytest.fixture
-def ortam(tmp_path, monkeypatch, parola_ozeti):
-    monkeypatch.setenv("SECRET_KEY", token_urlsafe(32))
-    get_ayarlar.cache_clear()
-    motor = veritabani_motoru(tmp_path / "api.db")
-    Base.metadata.create_all(motor)
-    with Session(motor) as db:
-        db.add_all([
-            KullaniciDB(kullanici_adi="gorevli", sifre_ozeti=parola_ozeti, rol="kutuphaneci"),
-            KullaniciDB(kullanici_adi="birinci", sifre_ozeti=parola_ozeti),
-            KullaniciDB(kullanici_adi="ikinci", sifre_ozeti=parola_ozeti),
-        ])
-        db.commit()
-
-    def test_db():
-        with Session(motor) as db:
-            yield db
-
-    app.dependency_overrides[get_db] = test_db
-    # Şema geçici dosyada kuruldu. TestClient bağlamı gerçek DB'yi açardı.
-    client = TestClient(app, follow_redirects=False)
-    try:
-        yield client
-    finally:
-        client.close()
-        app.dependency_overrides.pop(get_db, None)
-        motor.dispose()
-        get_ayarlar.cache_clear()
 
 
 def _giris(client, kullanici):
@@ -235,3 +192,88 @@ def test_nusha_ekleme_guncelleme_ve_silme(ortam):
     assert ortam.delete(yol, headers=gorevli).status_code == 204
     detay = ortam.get(f"/kitaplar/{kitap['id']}").json()
     assert [n["barkod"] for n in detay["nushalar"]] == ["KTU-001"]
+
+
+def _siraya_gir(ortam, kitap, uye):
+    cevap = ortam.post("/rezervasyonlar", headers=uye, json={"kitapId": kitap["id"]})
+    assert cevap.status_code == 201
+    return cevap.json()["id"]
+
+
+def _bildirim_ac(soket, uye):
+    token = uye["Authorization"].removeprefix("Bearer ")
+    soket.send_json({"tip": "kimlik", "token": token})
+    assert soket.receive_json() == {"tip": "baglandi"}
+
+
+def test_gecersiz_kimlikle_bildirim_alinamaz(ortam):
+    with ortam.websocket_connect("/ws/rezervasyonlar") as soket:
+        soket.send_json({"tip": "kimlik", "token": "gecersiz"})
+        with pytest.raises(WebSocketDisconnect) as hata:
+            soket.receive_json()
+        assert hata.value.code == 4401
+
+
+def test_kutuphaneci_uye_bildirimlerine_baglanamaz(ortam):
+    gorevli = _giris(ortam, "gorevli")
+    with ortam.websocket_connect("/ws/rezervasyonlar") as soket:
+        with pytest.raises(WebSocketDisconnect) as hata:
+            _bildirim_ac(soket, gorevli)
+        assert hata.value.code == 4403
+
+
+def test_iadede_ilk_uyeye_iptalde_sonrakine_bildirim(ortam):
+    gorevli = _giris(ortam, "gorevli")
+    ilk = _giris(ortam, "birinci")
+    ikinci = _giris(ortam, "ikinci")
+    kitap = _kitap(ortam, gorevli)
+    odunc_id = _odunc(ortam, gorevli, kitap).json()["id"]
+    kayit_id = _siraya_gir(ortam, kitap, ilk)
+    _siraya_gir(ortam, kitap, ikinci)
+    mesaj = {"tip": "rezervasyon_hazir", "kitapId": kitap["id"], "kitapBasligi": kitap["baslik"]}
+
+    with ortam.websocket_connect("/ws/rezervasyonlar") as a, ortam.websocket_connect("/ws/rezervasyonlar") as b:
+        _bildirim_ac(a, ilk)
+        _bildirim_ac(b, ikinci)
+        assert ortam.post(f"/oduncler/{odunc_id}/iade", headers=gorevli).status_code == 200
+        assert a.receive_json() == mesaj
+        assert ortam.get("/rezervasyonlar/benim", headers=ikinci).json()[0]["durum"] == "bekliyor"
+        assert _odunc(ortam, gorevli, kitap, uye_id=3).status_code == 409
+        assert ortam.delete(f"/rezervasyonlar/{kayit_id}", headers=ilk).status_code == 204
+        assert b.receive_json() == mesaj
+        assert ortam.get("/rezervasyonlar/benim", headers=ikinci).json()[0]["durum"] == "hazir"
+
+    assert _odunc(ortam, gorevli, kitap, uye_id=3).status_code == 201
+    assert ortam.get("/rezervasyonlar/benim", headers=ikinci).json()[0]["durum"] == "tamamlandi"
+
+
+def test_yeni_nusha_ve_kayip_nushanin_donusu(ortam):
+    gorevli = _giris(ortam, "gorevli")
+    uye = _giris(ortam, "birinci")
+    diger = _giris(ortam, "ikinci")
+    kitap = _kitap(ortam, gorevli)
+    yol = f"/nushalar/{kitap['nushalar'][0]['id']}"
+    veri = {"barkod": "KTU-001", "durum": "kayip"}
+    assert ortam.patch(yol, headers=gorevli, json=veri).status_code == 200
+    _siraya_gir(ortam, kitap, uye)
+    _siraya_gir(ortam, kitap, diger)
+    ekle = f"/kitaplar/{kitap['id']}/nushalar"
+    assert ortam.post(ekle, headers=gorevli, json={"barkod": "KTU-001"}).status_code == 409
+    assert ortam.get("/rezervasyonlar/benim", headers=uye).json()[0]["durum"] == "bekliyor"
+    yeni = ortam.post(ekle, headers=gorevli, json={"barkod": "KTU-002"}).json()
+    assert ortam.get("/rezervasyonlar/benim", headers=uye).json()[0]["durum"] == "hazir"
+    assert ortam.delete(f"/nushalar/{yeni['id']}", headers=gorevli).status_code == 409
+    veri["durum"] = "rafta"
+    assert ortam.patch(yol, headers=gorevli, json=veri).status_code == 200
+    assert ortam.get("/rezervasyonlar/benim", headers=diger).json()[0]["durum"] == "hazir"
+
+
+def test_yazara_gore_arama_ve_bos_sayfa(ortam):
+    gorevli = _giris(ortam, "gorevli")
+    _kitap(ortam, gorevli, yazar="Deniz Kaya")
+    _kitap(ortam, gorevli, baslik="Ders", isbn="9786050000025", ilkNushaBarkodu="KTU-002")
+    cevap = ortam.get("/kitaplar", params={"q": "Kaya", "boyut": 1, "sayfa": 2})
+    assert cevap.headers["X-Toplam-Kayit"] == "1"
+    assert cevap.json() == []
+    assert ortam.get("/kitaplar?q=Kaya").json()[0]["yazar"] == "Deniz Kaya"
+    assert ortam.get("/kitaplar", params={"q": "a" * 121}).status_code == 422

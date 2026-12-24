@@ -3,8 +3,9 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.rotalar import auth, dolasim, katalog
+from app.rotalar import auth, katalog, oduncler, rezervasyonlar
 from app.veritabani import Base, engine
+from app.ws import rotalar as ws
 
 
 @asynccontextmanager
@@ -26,4 +27,6 @@ app.add_middleware(
 )
 app.include_router(auth.router)
 app.include_router(katalog.router)
-app.include_router(dolasim.router)
+app.include_router(oduncler.router)
+app.include_router(rezervasyonlar.router)
+app.include_router(ws.router)

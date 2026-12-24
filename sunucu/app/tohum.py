@@ -19,15 +19,27 @@ def tohum_verisi_ekle() -> None:
         uye = KullaniciDB(kullanici_adi="demo_uye", sifre_ozeti=demo_parola)
         diger = KullaniciDB(kullanici_adi="demo_diger", sifre_ozeti=demo_parola)
         kitaplar = [
-            KitapDB(baslik="Web Programlama", yazar="Örnek Yazar", isbn="9786050000018",
+            KitapDB(baslik="Web Programlama", yazar="Ece Kılıç", isbn="9786050000016",
                     yayin_yili=2026, kategori="Bilgisayar",
                     nushalar=[NushaDB(barkod="KTU-001"), NushaDB(barkod="KTU-002")]),
-            KitapDB(baslik="Veritabanı Tasarımı", yazar="Örnek Yazar", isbn="9786050000025",
+            KitapDB(baslik="Veritabanı Tasarımı", yazar="Arda Demir", isbn="9786050000023",
                     yayin_yili=2025, kategori="Bilgisayar",
                     nushalar=[NushaDB(barkod="KTU-003", durum="oduncte")]),
-            KitapDB(baslik="Trabzon Okumaları", yazar="Örnek Yazar", isbn="9786050000032",
+            KitapDB(baslik="Trabzon Okumaları", yazar="Ada Yıldız", isbn="9786050000030",
                     yayin_yili=2024, kategori="Kültür",
                     nushalar=[NushaDB(barkod="KTU-004")]),
+            KitapDB(baslik="Algoritmalara Giriş", yazar="Ece Kılıç", isbn="9786050000047",
+                    yayin_yili=2023, kategori="Bilgisayar",
+                    nushalar=[NushaDB(barkod="KTU-005")]),
+            KitapDB(baslik="Karadeniz Kıyıları", yazar="Ada Yıldız", isbn="9786050000054",
+                    yayin_yili=2022, kategori="Kültür",
+                    nushalar=[NushaDB(barkod="KTU-006")]),
+            KitapDB(baslik="Olasılık ve İstatistik", yazar="Bora Aydın", isbn="9786050000061",
+                    yayin_yili=2024, kategori="Matematik",
+                    nushalar=[NushaDB(barkod="KTU-007")]),
+            KitapDB(baslik="Yazılım Testi", yazar="Arda Demir", isbn="9786050000078",
+                    yayin_yili=2025, kategori="Bilgisayar",
+                    nushalar=[NushaDB(barkod="KTU-008")]),
         ]
         db.add_all([kutuphaneci, uye, diger, *kitaplar])
         db.flush()
@@ -38,7 +50,7 @@ def tohum_verisi_ekle() -> None:
             son_iade_tarihi=zaman_metni(simdi - timedelta(days=2)),
         ))
         db.commit()
-        print("Bir kütüphaneci, iki üye ve üç örnek kitap eklendi.")
+        print("Bir kütüphaneci, iki üye ve yedi örnek kitap eklendi.")
 
 
 if __name__ == "__main__":

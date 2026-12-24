@@ -25,6 +25,11 @@ def zaman_metni(zaman: datetime) -> str:
 class KutuphaneDeposu:
     def __init__(self, db: Session):
         self.db = db
+        self.hazir_olanlar: list[RezervasyonCikti] = []
+
+    def uyeler(self) -> list[KullaniciDB]:
+        stmt = select(KullaniciDB).where(KullaniciDB.rol == "uye")
+        return list(self.db.scalars(stmt.order_by(KullaniciDB.kullanici_adi)))
 
     def _kaydet(self, cakisma: str) -> None:
         try:
@@ -45,18 +50,22 @@ class KutuphaneDeposu:
             raise HTTPException(404, "Nüsha bulunamadı")
         return nusha
 
-    def kitaplar(self, kategori: str | None, q: str | None, sayfa: int, boyut: int):
+    def kitaplar(
+        self, kategori: str | None, q: str | None, sayfa: int, boyut: int
+    ) -> tuple[list[KitapDB], int]:
         stmt = select(KitapDB).where(KitapDB.arsivli.is_(False))
         if kategori:
             stmt = stmt.where(KitapDB.kategori == kategori)
         if q:
-            stmt = stmt.where(or_(KitapDB.baslik.contains(q, autoescape=True),
-                                  KitapDB.yazar.contains(q, autoescape=True)))
+            stmt = stmt.where(or_(
+                KitapDB.baslik.contains(q, autoescape=True),
+                KitapDB.yazar.contains(q, autoescape=True),
+            ))
         toplam = self.db.scalar(select(func.count()).select_from(stmt.subquery()))
         kayitlar = self.db.scalars(
             stmt.order_by(KitapDB.baslik, KitapDB.id).offset((sayfa - 1) * boyut).limit(boyut)
         ).all()
-        return kayitlar, toplam
+        return list(kayitlar), toplam
 
     def kategoriler(self) -> list[str]:
         return list(self.db.scalars(
@@ -71,14 +80,14 @@ class KutuphaneDeposu:
             nushalar=nushalar, rafta_sayisi=sum(n.durum == "rafta" for n in nushalar),
         )
 
-    def kitap_ekle(self, veri: KitapOlustur):
+    def kitap_ekle(self, veri: KitapOlustur) -> KitapDB:
         kitap = KitapDB(**veri.model_dump(exclude={"ilk_nusha_barkodu"}))
         kitap.nushalar.append(NushaDB(barkod=veri.ilk_nusha_barkodu))
         self.db.add(kitap)
         self._kaydet("ISBN veya nüsha barkodu zaten kullanılıyor")
         return kitap
 
-    def kitap_guncelle(self, kitap_id: int, veri: KitapGirdi):
+    def kitap_guncelle(self, kitap_id: int, veri: KitapGirdi) -> KitapDB:
         kitap = self._kitap(kitap_id)
         for alan, deger in veri.model_dump().items():
             setattr(kitap, alan, deger)
@@ -100,17 +109,22 @@ class KutuphaneDeposu:
             rezervasyon.durum = "iptal"
         self.db.commit()
 
-    def nusha_ekle(self, kitap_id: int, barkod: str):
+    def nusha_ekle(self, kitap_id: int, barkod: str) -> NushaDB:
         kitap = self._kitap(kitap_id)
+        self._siradakini_hazirla(kitap.id)
         nusha = NushaDB(kitap=kitap, barkod=barkod)
         self.db.add(nusha)
         self._kaydet("Barkod zaten kullanılıyor")
         return nusha
 
-    def nusha_guncelle(self, nusha_id: int, veri: NushaGuncelle):
+    def nusha_guncelle(self, nusha_id: int, veri: NushaGuncelle) -> NushaDB:
         nusha = self._nusha(nusha_id)
         if veri.durum is not None and nusha.durum == "oduncte":
             raise HTTPException(409, "Ödünçteki nüshanın durumu iade ile değişir")
+        if nusha.durum == "kayip" and veri.durum == "rafta":
+            self._siradakini_hazirla(nusha.kitap_id)
+        if nusha.durum == "rafta" and veri.durum == "kayip":
+            self._raf_kontrolu(nusha.kitap)
         nusha.barkod = veri.barkod
         if veri.durum is not None:
             nusha.durum = veri.durum
@@ -123,6 +137,8 @@ class KutuphaneDeposu:
             raise HTTPException(409, "Aktif ödüncü olan nüsha silinemez")
         if sum(not diger.arsivli for diger in nusha.kitap.nushalar) <= 1:
             raise HTTPException(409, "Katalogdaki kitabın en az bir nüshası olmalıdır")
+        if nusha.durum == "rafta":
+            self._raf_kontrolu(nusha.kitap)
         nusha.arsivli = True
         self.db.commit()
 
@@ -133,6 +149,20 @@ class KutuphaneDeposu:
             alis_tarihi=odunc.alis_tarihi, son_iade_tarihi=odunc.son_iade_tarihi,
             iade_tarihi=odunc.iade_tarihi, durum=odunc.durum,
         )
+
+    def _raf_kontrolu(self, kitap: KitapDB, uye_id: int | None = None) -> None:
+        """Hazır rezervasyon kitap içindir. Üye o kitabın herhangi bir nüshasını alabilir."""
+        stmt = select(RezervasyonDB).where(
+            RezervasyonDB.kitap_id == kitap.id, RezervasyonDB.durum == "hazir"
+        )
+        hazir = self.db.scalars(stmt).all()
+        for kayit in hazir:
+            if kayit.kullanici_id == uye_id:
+                kayit.durum = "tamamlandi"
+                return
+        rafta = sum(n.durum == "rafta" and not n.arsivli for n in kitap.nushalar)
+        if rafta <= len(hazir):
+            raise HTTPException(409, "Raftaki nüshalar rezervasyon sahiplerine ayrıldı")
 
     def odunc_ver(self, veri: OduncGirdi) -> OduncCikti:
         nusha = self._nusha(veri.nusha_id)
@@ -147,6 +177,7 @@ class KutuphaneDeposu:
         )
         if aktif >= 3:
             raise HTTPException(409, "Üyenin üç aktif ödüncü var")
+        self._raf_kontrolu(nusha.kitap, uye.id)
         simdi = utc_simdi()
         odunc = OduncDB(
             nusha_id=nusha.id, kullanici_id=uye.id, alis_tarihi=zaman_metni(simdi),
@@ -166,10 +197,11 @@ class KutuphaneDeposu:
         odunc.durum = "iade_edildi"
         odunc.iade_tarihi = zaman_metni(utc_simdi())
         odunc.nusha.durum = "rafta"
+        self._siradakini_hazirla(odunc.nusha.kitap_id)
         self.db.commit()
         return self._odunc_ciktisi(odunc)
 
-    def oduncler(self, kullanici_id: int | None = None, gecikmis: bool = False):
+    def oduncler(self, kullanici_id: int | None = None, gecikmis: bool = False) -> list[OduncCikti]:
         stmt = select(OduncDB)
         if kullanici_id is not None:
             stmt = stmt.where(OduncDB.kullanici_id == kullanici_id)
@@ -184,6 +216,17 @@ class KutuphaneDeposu:
             kitap_basligi=kitap.baslik, olusturma_zamani=rezervasyon.olusturma_zamani,
             durum=rezervasyon.durum,
         )
+
+    def _siradakini_hazirla(self, kitap_id: int) -> None:
+        # Bir nüsha boşa çıktı. Aynı saniyede başvuranları kayıt sırasına göre ayır.
+        stmt = select(RezervasyonDB).where(
+            RezervasyonDB.kitap_id == kitap_id,
+            RezervasyonDB.durum == "bekliyor",
+        ).order_by(RezervasyonDB.olusturma_zamani, RezervasyonDB.id).limit(1)
+        siradaki = self.db.scalar(stmt)
+        if siradaki is not None:
+            siradaki.durum = "hazir"
+            self.hazir_olanlar.append(self._rezervasyon_ciktisi(siradaki))
 
     def rezervasyon_ekle(self, kitap_id: int, kullanici_id: int) -> RezervasyonCikti:
         kitap = self._kitap(kitap_id)
@@ -213,9 +256,11 @@ class KutuphaneDeposu:
             return
         if rezervasyon.durum == "tamamlandi":
             raise HTTPException(409, "Tamamlanan rezervasyon iptal edilemez")
+        if rezervasyon.durum == "hazir":
+            self._siradakini_hazirla(rezervasyon.kitap_id)
         rezervasyon.durum = "iptal"
         self.db.commit()
 
-    def rezervasyonlarim(self, kullanici_id: int):
+    def rezervasyonlarim(self, kullanici_id: int) -> list[RezervasyonCikti]:
         stmt = select(RezervasyonDB).where(RezervasyonDB.kullanici_id == kullanici_id)
         return [self._rezervasyon_ciktisi(r) for r in self.db.scalars(stmt.order_by(RezervasyonDB.id.desc()))]

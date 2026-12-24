@@ -27,7 +27,8 @@ def token_uret(kullanici_id: int) -> str:
     )
 
 
-def token_kimligi(token: str) -> int:
+def token_dogrula(token: str) -> tuple[int, int]:
+    """Doğrulanmış kullanıcı kimliğini ve son geçerlilik zamanını döndürür."""
     ayarlar = get_ayarlar()
     veri = jwt.decode(
         token,
@@ -35,4 +36,4 @@ def token_kimligi(token: str) -> int:
         algorithms=["HS256"],
         options={"require": ["sub", "exp"]},
     )
-    return int(veri["sub"])
+    return int(veri["sub"]), int(veri["exp"])
