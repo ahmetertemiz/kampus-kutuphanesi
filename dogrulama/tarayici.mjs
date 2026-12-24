@@ -36,7 +36,8 @@ async function kapat(surec) {
 }
 
 async function hazir(surec, url) {
-  for (let i = 0; i < 50; i++) {
+  const son = Date.now() + 60000;
+  while (Date.now() < son) {
     if (surec.exitCode !== null) throw new Error('Sunucu kapandı: ' + url);
     try {
       const cevap = await fetch(url, { signal: AbortSignal.timeout(800) });
@@ -75,6 +76,11 @@ try {
   await desktop.goto(site);
   await desktop.getByRole('link', { name: 'Web Programlama', exact: true }).waitFor();
   await desktop.screenshot({ path: resolve(cikti, '01-katalog.png'), fullPage: true });
+  await desktop.getByRole('button', { name: 'Sonraki', exact: true }).click();
+  await desktop.getByRole('link', { name: 'Yazılım Testi', exact: true }).waitFor();
+  await desktop.goBack();
+  await desktop.getByRole('link', { name: 'Web Programlama', exact: true }).waitFor();
+  assert.equal((await desktop.request.get(api + '/oduncler')).status(), 401);
   await desktop.getByLabel('Başlık veya yazar').fill('Veritabanı');
   await desktop.getByRole('button', { name: 'Kitap ara' }).click();
   await desktop.getByRole('link', { name: 'Web Programlama', exact: true }).waitFor({ state: 'hidden' });
@@ -92,6 +98,12 @@ try {
   await desktop.waitForURL(site + '/');
   await desktop.reload();
   await desktop.getByRole('link', { name: 'Hesabım' }).waitFor();
+  const yetkiDurumu = await desktop.evaluate(async (api) => {
+    const token = localStorage.getItem('kampus-kutuphanesi.oturum');
+    const cevap = await fetch(api + '/oduncler', { headers: { Authorization: 'Bearer ' + token } });
+    return cevap.status;
+  }, api);
+  assert.equal(yetkiDurumu, 403);
   await desktop.goto(site + '/kutuphaneci');
   await desktop.getByRole('alert').filter({ hasText: 'Bu sayfaya erişim yetkiniz yok.' }).waitFor();
 
@@ -101,16 +113,22 @@ try {
   await desktop.getByRole('status').filter({ hasText: 'Rezervasyon oluşturuldu.' }).waitFor();
   await desktop.getByRole('link', { name: 'Hesabım' }).click();
   await desktop.getByText('Bekliyor', { exact: true }).waitFor();
-  await desktop.screenshot({ path: resolve(cikti, '02-hesabim.png'), fullPage: true });
-  await desktop.getByRole('button', { name: 'İptal et' }).click();
-  await desktop.getByText('İptal edildi', { exact: true }).waitFor();
+  await desktop.getByText('Canlı bildirimler açık').waitFor();
+  const hesap = desktop.locator('main');
+  await hesap.screenshot({ path: resolve(cikti, '02-hesabim.png') });
 
   const admin = await browser.newPage({ viewport: { width: 1280, height: 900 } });
   admin.on('pageerror', (hata) => errors.push(hata.message));
   await giris(admin, 'demo_kutuphane', 'KutuphaneDemo2026');
   await admin.getByRole('link', { name: 'Kütüphaneci paneli' }).click();
   await admin.getByRole('checkbox', { name: 'Yalnız gecikenler' }).check();
-  await admin.getByText('Veritabanı Tasarımı', { exact: true }).first().waitFor();
+  await admin.getByRole('listitem').filter({ hasText: 'KTU-003' })
+    .getByRole('button', { name: 'İade al' }).click();
+  await desktop.getByRole('status').filter({ hasText: 'Veritabanı Tasarımı için rezervasyonunuz hazır.' }).waitFor();
+  await desktop.getByText('Hazır', { exact: true }).waitFor();
+  await hesap.screenshot({ path: resolve(cikti, '05-bildirim.png') });
+  await desktop.getByRole('button', { name: 'İptal et' }).click();
+  await desktop.getByText('İptal edildi', { exact: true }).waitFor();
   await admin.getByRole('checkbox', { name: 'Yalnız gecikenler' }).uncheck();
   await admin.getByLabel('İşlem yapılacak kitap').selectOption({ label: 'Web Programlama' });
   const nusha = admin.getByRole('combobox', { name: 'Nüsha barkodu', exact: true });
@@ -135,6 +153,9 @@ try {
   await desktop.getByText('İade edildi', { exact: true }).waitFor();
   await desktop.getByRole('button', { name: 'Çıkış yap' }).click();
   await desktop.waitForURL('**/giris');
+  await giris(desktop, 'dogrulama_uye', 'DenemeUye2026');
+  await desktop.getByRole('link', { name: 'Hesabım' }).click();
+  await desktop.getByText('İade edildi', { exact: true }).waitFor();
 
   const mobil = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, deviceScaleFactor: 1, hasTouch: true });
   await mobil.goto(site);
@@ -142,7 +163,7 @@ try {
   assert.equal(await mobil.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   await mobil.screenshot({ path: resolve(cikti, '04-mobil.png'), fullPage: true });
   assert.deepEqual(errors, []);
-  console.log('Tarayıcı: arama ve URL, kayıt, yenilemede oturum, rol reddi, rezervasyon/iptal, ödünç/iade, 409, çıkış ve mobil görünüm başarılı.');
+  console.log('Arama, sayfalama, kayıt, giriş, oturum, 401/403, rezervasyon, canlı bildirim, iptal, ödünç, iade, 409 ve mobil görünüm doğrulandı.');
 } finally {
   if (browser) await browser.close();
   await kapat(frontend);

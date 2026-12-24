@@ -59,6 +59,8 @@ export function KutuphaneciPaneli() {
       setHata(hataMesaji(sorun));
     } finally {
       setBekliyor(false);
+      // Alt kısımdaki ödünç formundan sonra üstteki işlem sonucunu göster.
+      if (window.scrollY > 120) window.scrollTo({ top: 0, behavior: 'smooth' });
     }
   }
 
