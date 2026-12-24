@@ -3,39 +3,58 @@
 IST4017 Proje 1. Ziyaretçi kataloğu inceler, üye rezervasyon yapıp kendi
 kayıtlarını görür, kütüphaneci katalog yönetir, ödünç verir ve iade alır.
 
-## Kurulum ve çalıştırma
+## Kurulum
 
-Python 3.12, Node.js 24 LTS ve npm gerekir. Sunucu için PowerShell'de proje
-kökünden şu komutları çalıştırın:
+Geliştirme ortamında Python 3.12, Node.js 24 LTS (en az 24.13) ve npm kullandım.
+Aşağıdaki komutlar PowerShell içindir. Her iki kurulumda da proje kökünde
+bir kez şu komutu çalıştırın. Python, örnek ayarlara rastgele bir imza anahtarı
+ekler. Önceden oluşturulmuş bir dosyayı değiştirmez.
 
 ```powershell
-cd sunucu
-python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
-Copy-Item .env.example .env
-.\.venv\Scripts\python.exe -c "import secrets; print(secrets.token_hex(32))"
+if (-not (Test-Path -LiteralPath sunucu/.env)) {
+    python -c "from pathlib import Path; import secrets; p = Path('sunucu/.env.example'); Path('sunucu/.env').write_text(p.read_text().replace('SECRET_KEY=', 'SECRET_KEY=' + secrets.token_hex(32)), encoding='utf-8')"
+}
 ```
 
-Son komutun ürettiği değeri yalnız kendi `.env` dosyanızdaki `SECRET_KEY=`
-satırına yazın. Mevcut kurulumda `.env` dosyanız varsa kopyalama adımını atlayın.
-Örnek veri ve sunucu:
+### Docker Compose ile çalıştırma
+
+Docker Desktop açıkken proje kökünde çalıştırın.
 
 ```powershell
+docker compose up --build
+```
+
+[127.0.0.1:8080](http://127.0.0.1:8080) adresinde uygulama açılır. İlk açılışta
+örnek veriler yüklenir. nginx, `/api/` isteklerini FastAPI'ye iletir ve
+`/ws/` bağlantısını açık tutar. SQLite dosyası `veri` hacmindedir.
+`docker compose down` servisleri kapatır, veri kalır.
+
+### İki terminalle çalıştırma
+
+İlk terminalde proje kökünden sunucuyu başlatın.
+
+```powershell
+Set-Location sunucu
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
 .\.venv\Scripts\python.exe -m app.tohum
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --reload
 ```
 
-İkinci terminalde proje kökünden:
+İkinci terminalde proje kökünden istemciyi çalıştırın.
 
 ```powershell
-cd istemci
+Set-Location istemci
 npm.cmd ci
 npm.cmd run dev
 ```
 
 Katalog [localhost:5173](http://localhost:5173), API belgeleri
-[127.0.0.1:8000/docs](http://127.0.0.1:8000/docs). Varsayılan SQLite
-dosyası `sunucu/kutuphane.db`. Tekrar tohumlama aynı örnekleri eklemez.
+[127.0.0.1:8000/docs](http://127.0.0.1:8000/docs). Bu kurulumda veriler
+`sunucu/kutuphane.db` dosyasındadır. İki kurulumun verileri birbirinden bağımsızdır.
+Tohum komutunu yeniden çalıştırmak mevcut örnek hesapları sıfırlamaz.
+
+## Deneme hesapları
 
 | Deneme hesabı | Rol | Parola |
 | --- | --- | --- |
@@ -43,7 +62,7 @@ dosyası `sunucu/kutuphane.db`. Tekrar tohumlama aynı örnekleri eklemez.
 | `demo_diger` | İkinci üye | `KutuphaneDemo2026` |
 | `demo_kutuphane` | Kütüphaneci | `KutuphaneDemo2026` |
 
-Deneme hesapları ve parolalar yerel örnek veri içindir.
+Hesaplar ve kitaplar sunum için oluşturulmuş örnek verilerdir. Gerçek kullanım için bu parolaları kullanmayın.
 
 ## API özeti
 
@@ -58,16 +77,28 @@ Deneme hesapları ve parolalar yerel örnek veri içindir.
 | GET/POST `/oduncler`, POST `/oduncler/{id}/iade` | Kütüphaneci | Gecikmiş liste, ödünç verme, iade |
 | GET `/oduncler/benim`, GET `/rezervasyonlar/benim` | Üye | Kendi kayıt ve geçmişi |
 | POST `/rezervasyonlar`, DELETE `/rezervasyonlar/{id}` | Üye, iptalde sahiplik | Rezervasyon ve iptal |
+| WebSocket `/ws/rezervasyonlar` | Üye | İlk mesajda kimlik doğrulama, üyenin açık Hesabım sayfalarına bildirim |
 
-Katalogda `kategori`, `q`, `sayfa` ve `boyut` sorgu parametreleri var.
-Örnek ek puan denemesi: kataloğa “Veritabanı” yazıp aratın. Arama başlıkta
-ve yazarda çalışır, kategori filtresiyle birlikte kullanılabilir, sonuç
-sayısı `X-Toplam-Kayit` başlığında gelir.
+## Ek özellikleri deneme
+
+- **E1, canlı bildirim.** İlk kurulumda bir pencerede `demo_uye` ile giriş yapın.
+  Veritabanı Tasarımı kitabını rezerve edip Hesabım sayfasını açık bırakın.
+  Gizli pencerede `demo_kutuphane` ile panele girin. KTU-003 için İade al
+  düğmesine basın. Üyenin sayfasında yenileme yapmadan “Hazır” görünür.
+  Aynı nüshayı bu üyeye ödünç verince rezervasyon tamamlanır. Denemeyi
+  tekrarlamak için raftaki tek nüshayı önce `demo_diger` hesabına verin.
+- **E2, dağıtım.** Yukarıdaki Compose kurulumunda bir test hesabı ekleyin.
+  `docker compose down` ardından `docker compose up -d` çalıştırın.
+  Aynı hesapla yeniden giriş yaparak kalıcılığı kontrol edin.
+- **E4, metin araması.** Katalogda `kategori`, `q`, `sayfa` ve `boyut` sorgu parametreleri var.
+  “Ece Kılıç” araması iki kitabı, “Veritabanı” araması bir kitabı bulur.
+  Filtreleri kaldırınca yedi kitaptan sonuncusu ikinci sayfadadır. Sonuç
+  sayısı `X-Toplam-Kayit` başlığında gelir.
 
 ## Doğrulama
 
-- Sunucuda `python -m pytest -q` komutunu sanal ortamın Python'u ile çalıştırın.
-- İstemcide `npx tsc --noEmit -p tsconfig.app.json` ve `npm run build`.
+- `sunucu` içinde `.\.venv\Scripts\python.exe -m pytest -q` ile 25 test çalışır. Her test kendi geçici veritabanını kullanır.
+- `istemci` içinde `npx.cmd tsc --noEmit -p tsconfig.app.json` ve `npm.cmd run build` çalıştırın.
 - İsteğe bağlı tarayıcı doğrulaması `node dogrulama/tarayici.mjs` komutudur.
   Önce istemciyi derleyin, 8000 ve 5173 portlarını boş bırakın. Yerelde
   kurulu Playwright ve Edge yolunu gerekirse `LAB_PLAYWRIGHT` ve `LAB_EDGE`
@@ -82,7 +113,14 @@ sayısı `X-Toplam-Kayit` başlığında gelir.
 - Katalogdaki silme arşivlemedir. Aktif ödünç varsa silme reddedilir.
   Eski ödünç kayıtları korunur. Nüsha için son fiziksel kayıt silinemez.
 - Tarihler karşılaştırma için UTC ISO 8601, arayüzde Türkiye saatiyle.
-  İleri özelliklerden sıra bildirimi, süre uzatma ve Docker kurulumu kapsam dışı.
+  Hazır rezervasyonda otomatik süre sonu ve ödünçte süre uzatma yoktur.
 - Çok süreçli dağıtım hedeflenmedi. SQLite işlemleri ders örneğindeki
   `BEGIN IMMEDIATE` temeline dayanır. Yerel SPA oturumu token'ı tarayıcıda
   saklar, yetki kararları API'de verilir.
+- WebSocket bağlantıları tek sunucu sürecinde tutulur. Sekme kapalıysa
+  üye durumu Hesabım sayfasını açtığında görür. Açık sekmede canlı
+  mesaj yalnız rezervasyon hazır olduğunda gelir.
+- Compose yalnız yerel sunum için 127.0.0.1 üzerinden HTTP kullanır.
+  İnternete açık bir kurulum için TLS ve farklı hesaplar gerekir.
+- SQLite araması Türkçedeki bütün büyük ve küçük harfleri eşleştirmez.
+  Arşivlenen kaydın ISBN ve barkodu yeniden kullanılamaz.
