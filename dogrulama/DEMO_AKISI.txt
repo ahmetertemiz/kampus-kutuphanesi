@@ -4,35 +4,36 @@ KAMPÜS KÜTÜPHANESİ
 Başlangıç verisini README'deki kurulum adımlarıyla yükleyin.
 İlk pencereyi üye, gizli pencereyi kütüphaneci için kullanın.
 
-00:00–00:37  Katalog ve nüshalar
+00:00–00:35  Katalog ve nüshalar
 Bilgisayar kategorisinde Ece Kılıç'ı arayın. Web Programlama'yı açın.
 Aynı ISBN'e bağlı KTU-001 ve KTU-002 barkodlarını karşılaştırın.
 
-00:37–01:10  Kayıt ve oturum
+00:35–01:03  Kayıt ve oturum
 Üye hesabı oluşturun. Çıkış yapın, tekrar giriş yapın. Hesabım sayfasını
 yenileyip açık oturumun korunduğunu kontrol edin.
 
-01:10–01:35  Yetki kontrolü
+01:03–01:31  Yetki kontrolü
 Üye olarak /kutuphaneci adresini açın. Arayüz erişimi reddeder.
 GET /oduncler için kimliksiz istek 401, üye hesabıyla yapılan istek 403
 döndürür. Bu iki sunucu yanıtı dogrulama/tarayici.mjs içinde denetlenir.
 
-01:35–02:30  Rezervasyon ve iade
+01:31–02:18  Rezervasyon ve iade
 Veritabanı Tasarımı'nı rezerve edin. Hesabım sayfasını açık bırakın.
 Gizli pencerede demo_kutuphane ile giriş yapın. Gecikenleri süzüp
-KTU-003 için iade alın. İlk pencerede “Hazır” bildirimi görünür.
+KTU-003 için iade alın. İlk pencerede sayfayı yenilemeden “Hazır”
+bildirimini görebilirsiniz.
 
-02:30–03:06  Ödünç ve çakışma
+02:18–02:59  Ödünç ve çakışma
 Gecikenler filtresini kapatın. Aynı kitabı seçip KTU-003'ü rezervasyonu
 olan üyeye verin. Aynı barkodu demo_diger hesabına vermeyi deneyin.
 İkinci istek 409 döndürür ve uygulama “Nüsha rafta değil” mesajını gösterir.
 
-03:06–03:22  Geçmiş
+02:59–03:20  Geçmiş
 Üye sayfasını yenileyin. Rezervasyon tamamlanmış, ödünç aktiftir.
 Kütüphaneci iadeyi alınca üye sayfasını tekrar yenileyin. İade edilen
 kitap ödünç geçmişinde kalır.
 
-03:22–03:38  Testler
+03:20–03:48  Testler
 Sunucu dizininde sanal ortamla python -m pytest -q çalıştırın.
 Testler kendi geçici veritabanlarında çalışır.
 
